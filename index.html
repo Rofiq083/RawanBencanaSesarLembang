@@ -39,7 +39,6 @@ html,body,#map{height:100%;margin:0;padding:0;}
   font-family:Arial,sans-serif;line-height:2;
 }
 #legend b{display:block;margin-bottom:2px;font-size:13px;}
-.leg-sym{display:inline-flex;align-items:center;margin-right:6px;}
 .leg-line{display:inline-block;height:3px;width:22px;border-radius:2px;vertical-align:middle;}
 .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold;color:#fff;}
 .gps-dot{
@@ -75,10 +74,7 @@ html,body,#map{height:100%;margin:0;padding:0;}
 <div id="legend">
   <b>Legenda</b>
   <div><span class="leg-line" style="background:#1a1a1a;height:5px"></span> &nbsp;Jalur Utama Sesar Lembang</div>
-  <div><span class="leg-line" style="background:#c0392b;height:3px"></span> &nbsp;Buffer Zona 1 (paling dekat)</div>
-  <div><span class="leg-line" style="background:#e67e22;height:3px"></span> &nbsp;Buffer Zona 2</div>
-  <div><span class="leg-line" style="background:#d4ac0d;height:3px"></span> &nbsp;Buffer Zona 3</div>
-  <div><span class="leg-line" style="background:#27ae60;height:3px"></span> &nbsp;Buffer Zona 4</div>
+  <div><span class="leg-line" style="background:#c0392b;height:4px"></span> &nbsp;Zona Buffer Sesar</div>
   <div><span class="leg-line" style="background:#2c3e50;height:2px"></span> &nbsp;Batas Desa</div>
   <div>🔵 Posisi Saya &nbsp; 🏁 Titik Tujuan</div>
 </div>
@@ -103,8 +99,7 @@ document.getElementById('toggle').onclick = () => {
     p.classList.toggle('hidden') ? '☰ Info' : '✕ Tutup';
 };
 
-// ========== JALUR SESAR UTAMA (diekstrak dari median zona buffer KML) ==========
-// Koordinat representatif jalur Sesar Lembang dari W ke E
+// ========== JALUR SESAR UTAMA ==========
 const faultLineCoords = [
   [107.4780, -6.8257], [107.4920, -6.8380], [107.5080, -6.8430],
   [107.5220, -6.8390], [107.5340, -6.8340], [107.5440, -6.8290],
@@ -115,27 +110,26 @@ const faultLineCoords = [
   [107.7100, -6.8300], [107.7200, -6.8290]
 ];
 
-// Tambahkan jalur sesar ke peta sebagai polyline tebal hitam
 const faultLine = L.polyline(faultLineCoords, {
   color: '#1a1a1a',
   weight: 5,
   opacity: 0.9,
-  dashArray: '10, 5'   // garis putus-putus → khas simbol geologi sesar
+  dashArray: '10, 5'
 }).addTo(map);
 faultLine.bindPopup('<b>Jalur Utama Sesar Lembang</b><br>Panjang ~29 km (Padalarang–Cisarua)');
 
-// Turf line untuk hitung jarak ke sesar utama
 const faultLineTurf = turf.lineString(faultLineCoords.map(c => [c[0], c[1]]));
 
-// ========== WARNA BUFFER ZONA ==========
+// ========== PENGATURAN WARNA ZONA BUFFER ==========
+// Jika nama layer KML mengandung kata/angka di bawah ini, warnanya akan mengikuti.
 const bufferColors = {
-  '1': { color:'#c0392b', weight:2.5, opacity:0.9 },
-  '2': { color:'#e67e22', weight:2.0, opacity:0.85 },
-  '3': { color:'#d4ac0d', weight:2.0, opacity:0.85 },
+  '1': { color:'#c0392b', weight:3.0, opacity:0.85 },
+  '2': { color:'#e67e22', weight:2.5, opacity:0.85 },
+  '3': { color:'#d4ac0d', weight:2.5, opacity:0.85 },
   '4': { color:'#27ae60', weight:2.0, opacity:0.80 }
 };
 
-const bufferLines = []; // semua LineString buffer untuk hitung jarak
+const bufferLines = []; 
 const desaLayer   = L.layerGroup().addTo(map);
 const bufferLayer = L.layerGroup().addTo(map);
 
@@ -150,8 +144,6 @@ const kmlLayer = omnivore.kml('SESAR_LEMBANG.kml')
       if (!gj.geometry) return;
 
       const geomType = gj.geometry.type;
-
-      // Baca nama dari berbagai sumber (omnivore bisa letakkan di tempat berbeda)
       const props = gj.properties || {};
       const name  = (props.name || props.Name || props.NAME || '').toString().trim();
 
@@ -168,20 +160,17 @@ const kmlLayer = omnivore.kml('SESAR_LEMBANG.kml')
         kmlLayer.removeLayer(layer);
       }
 
-      // ── LINESTRING → Buffer Patahan ──
+      // ── LINESTRING / MULTILINESTRING → Buffer Patahan ──
       else if (geomType === 'LineString' || geomType === 'MultiLineString') {
-        const s = bufferColors[name] || { color:'#7f8c8d', weight:1.5, opacity:0.7 };
-        layer.setStyle({ color:s.color, weight:s.weight, opacity:s.opacity });
+        
+        // PERBAIKAN UTAMA: Jika nama tidak terdeteksi 1, 2, 3, 4,
+        // Kita berikan warna Merah Tua yang jelas dan tebal agar pasti terlihat di peta!
+        const s = bufferColors[name] || { color: '#c0392b', weight: 4.0, opacity: 0.9 };
+        
+        layer.setStyle({ color: s.color, weight: s.weight, opacity: s.opacity });
+        layer.bindPopup(`<b>Buffer Patahan</b><br>${name || 'Zona Buffer Sesar'}`);
 
-        const zonaLabel = {
-          '1':'Zona 1 – Sangat Dekat Sesar',
-          '2':'Zona 2 – Dekat Sesar',
-          '3':'Zona 3 – Menengah',
-          '4':'Zona 4 – Jauh dari Sesar'
-        }[name] || 'Buffer Patahan';
-        layer.bindPopup(`<b>Buffer Patahan</b><br>${zonaLabel}`);
-
-        // Kumpulkan untuk kalkulasi jarak
+        // Kumpulkan koordinat untuk kalkulasi analisis jarak GPS
         const coords = gj.geometry.type === 'LineString'
           ? [gj.geometry.coordinates]
           : gj.geometry.coordinates;
@@ -192,7 +181,7 @@ const kmlLayer = omnivore.kml('SESAR_LEMBANG.kml')
       }
     });
 
-    // Pastikan urutan render: desa (bawah) → buffer → sesar (atas)
+    // Susun tumpukan layer agar rapi
     desaLayer.bringToBack();
     bufferLayer.bringToFront();
     faultLine.bringToFront();
@@ -201,7 +190,7 @@ const kmlLayer = omnivore.kml('SESAR_LEMBANG.kml')
   })
   .on('error', function() {
     console.error('KML gagal dimuat');
-    startGPS(); // tetap jalankan GPS
+    startGPS();
   })
   .addTo(map);
 
@@ -257,11 +246,9 @@ function cekRisiko() {
   if (!userPos) return;
   const pt = turf.point([userPos.lng, userPos.lat]);
 
-  // Jarak ke jalur sesar utama
   let distFault = Infinity;
   try { distFault = turf.pointToLineDistance(pt, faultLineTurf, { units:'kilometers' }); } catch(e) {}
 
-  // Jarak ke buffer terdekat (dari KML)
   let distBuffer = Infinity;
   bufferLines.forEach(line => {
     try {
@@ -270,10 +257,8 @@ function cekRisiko() {
     } catch(e) {}
   });
 
-  // Gunakan jarak terkecil dari keduanya
   const minDist = Math.min(distFault, distBuffer);
 
-  // Format tampilan jarak
   let distText = '-';
   if (minDist < Infinity) {
     distText = minDist < 1
@@ -282,7 +267,6 @@ function cekRisiko() {
   }
   document.getElementById('dist').innerHTML = distText;
 
-  // Status zona
   let html;
   if      (minDist < 0.1 ) html = '<span class="badge" style="background:#8B0000">🔴 Sangat Berbahaya — &lt;100m dari Sesar</span>';
   else if (minDist < 0.5 ) html = '<span class="badge" style="background:#c0392b">🟠 Berbahaya — &lt;500m dari Sesar</span>';
